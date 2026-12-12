@@ -97,3 +97,148 @@
     padding: 8px;
     min-width: 384px;
 }
+
+/* Fixed dark palette (matches Paseo) + compact layout.
+   .ci-menu is set on the menu actor. */
+.popup-menu.ci-menu {
+    color: #fafafa;
+}
+
+.ci-menu .popup-menu-content {
+    padding: 4px;
+    border-radius: 10px;
+    background-color: #262a31;
+    border: 1px solid #3b3e4a;
+    box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.35);
+    color: #fafafa;
+}
+
+.ci-menu .popup-menu-item {
+    padding: 4px 8px;
+    spacing: 4px;
+    border-radius: 6px;
+    color: #fafafa;
+}
+
+.ci-menu .popup-menu-item:hover,
+.ci-menu .popup-menu-item:focus,
+.ci-menu .popup-menu-item:selected {
+    color: #fafafa;
+    background-color: #33363f !important;
+}
+
+.ci-menu .popup-menu-item:active,
+.ci-menu .popup-menu-item:checked {
+    color: #fafafa;
+    background-color: #3b3e4a !important;
+}
+
+.ci-menu .popup-menu-item:insensitive {
+    color: #6e7376;
+    background-color: transparent !important;
+}
+
+.ci-menu .popup-separator-menu-item .popup-separator-menu-item-separator {
+    background-color: #3b3e4a;
+}
+
+.ci-menu .popup-menu-ornament {
+    color: #c7cbd7;
+}
+
+.ci-menu .ci-history-menu-section .popup-menu-item {
+    margin-right: .4em;
+}
+
+.ci-menu .ci-history-menu-section {
+    max-height: 380px;
+}
+
+.ci-menu .ci-search-entry {
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid #3b3e4a;
+    background-color: #33363f;
+    color: #fafafa;
+    caret-color: #fafafa;
+    selection-background-color: #6e7376;
+    selected-color: #fafafa;
+}
+
+.ci-menu .ci-search-entry:hover {
+    background-color: #383b45;
+    color: #fafafa;
+}
+
+.ci-menu .ci-search-entry:focus {
+    background-color: #33363f;
+    border-color: #6e7376;
+    color: #fafafa;
+    box-shadow: none !important;
+}
+
+.ci-menu .ci-search-entry StLabel.hint-text,
+.ci-menu .ci-search-entry StIcon {
+    color: #a4a7a8;
+}
+
+.ci-menu .ci-action-btn {
+    padding: 2px;
+    border-radius: 4px;
+    color: #a4a7a8;
+}
+
+.ci-menu .ci-action-btn:hover {
+    color: #fafafa;
+    background-color: #3b3e4a;
+}
+
+.ci-menu .ci-action-btn StIcon {
+    icon-size: 1em;
+    margin: 0;
+    padding: 0;
+}
+
+/* unfavorited star (favorites keep the normal icon color) */
+.ci-menu .ci-main-menu-section StButton.ci-pin-btn {
+    color: #6e7376;
+}
+
+.ci-menu .ci-main-menu-section StButton.ci-pin-btn:hover {
+    color: #fafafa;
+}
+
+.ci-menu .clipboard-menu-icon {
+    margin-right: .4em;
+    color: #a4a7a8;
+}
+
+.ci-menu .clipboard-menu-img-preview {
+    border-color: #3b3e4a;
+}
+
+.ci-menu .ci-tag-label {
+    color: #c7cbd7;
+    background-color: #3b3e4a;
+}
+
+.ci-menu .clipboard-indicator-empty-state {
+    color: #6e7376;
+}
+
+.ci-menu StScrollBar > .vhandle {
+    background-color: #3b3e4a;
+}
+
+.ci-menu StScrollBar > .vhandle:hover {
+    background-color: #6e7376;
+}
+
+/* Light top bar variants (.ci-light-panel follows the top bar text color) */
+.ci-light-panel .clipboard-indicator-hbox.private-mode {
+    color: rgba(0, 0, 0, 0.3);
+}
+
+.ci-light-panel .clipboard-indicator-img-preview {
+    border-color: rgba(0, 0, 0, 0.3);
+}

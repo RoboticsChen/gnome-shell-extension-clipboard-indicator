@@ -1,4 +1,5 @@
 import St from 'gi://St';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Clutter from 'gi://Clutter';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
@@ -20,7 +21,11 @@ export class DialogManager {
     }
 }
 
+const GTYPE_SUFFIX = GLib.compute_checksum_for_string(
+    GLib.ChecksumType.MD5, import.meta.url, -1).slice(0, 8);
+
 const ConfirmDialog = GObject.registerClass(
+  { GTypeName: `ClipboardIndicatorConfirmDialog_${GTYPE_SUFFIX}` },
   class ConfirmDialog extends ModalDialog.ModalDialog {
 
     _init(title, desc, ok_label, cancel_label, callback) {

@@ -1,5 +1,6 @@
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -20,6 +21,11 @@ import { Keyboard } from './keyboard.js';
 import { boxLayoutOrientation } from './compat.js';
 
 const CLIPBOARD_TYPE = St.ClipboardType.CLIPBOARD;
+
+// Unique per module path, so a copy loaded from another dir (hot reload)
+// can register its GTypes next to the already-registered ones.
+const GTYPE_SUFFIX = GLib.compute_checksum_for_string(
+    GLib.ChecksumType.MD5, import.meta.url, -1).slice(0, 8);
 
 const INDICATOR_ICON = 'edit-paste-symbolic';
 
@@ -66,6 +72,10 @@ let SHOW_PREVIEW_BUTTON       = true;
 
 export default class ClipboardIndicatorExtension extends Extension {
     enable () {
+        // A stale indicator (e.g. from an earlier failed load) makes
+        // addToStatusArea throw "Extension point conflict".
+        Main.panel.statusArea['clipboardIndicator']?.destroy();
+
         this.clipboardIndicator = new ClipboardIndicator({
             clipboard: St.Clipboard.get_default(),
             settings: this.getSettings(),
@@ -73,18 +83,27 @@ export default class ClipboardIndicatorExtension extends Extension {
             uuid: this.uuid
         });
 
-        Main.panel.addToStatusArea('clipboardIndicator', this.clipboardIndicator, 1);
+        try {
+            Main.panel.addToStatusArea('clipboardIndicator', this.clipboardIndicator, 1);
+        } catch (e) {
+            // Otherwise the half-set-up indicator keeps listening and holds the
+            // shortcuts, while its menu has no menu manager: no modal grab, so
+            // clicking outside never closes it.
+            this.clipboardIndicator.destroy();
+            this.clipboardIndicator = null;
+            throw e;
+        }
     }
 
     disable () {
-        this.clipboardIndicator.destroy();
+        this.clipboardIndicator?.destroy();
         this.clipboardIndicator = null;
         EXCLUDED_APPS = [];
     }
 }
 
 const ClipboardIndicator = GObject.registerClass({
-    GTypeName: 'ClipboardIndicator'
+    GTypeName: `ClipboardIndicator_${GTYPE_SUFFIX}`
 }, class ClipboardIndicator extends PanelMenu.Button {
     #refreshInProgress = false;
     #_imagePreviewOverlay = null;
@@ -120,6 +139,9 @@ const ClipboardIndicator = GObject.registerClass({
             if (!isOpen)
                 this.menu.sourceActor = this;
         });
+        this.connect('style-changed', () => this._syncPanelVariant());
+        // Scope for the fixed dark, compact menu style in stylesheet.css
+        this.menu.actor.add_style_class_name('ci-menu');
 
         this.extension = extension;
         this._destroyed = false;
@@ -209,14 +231,33 @@ const ClipboardIndicator = GObject.registerClass({
         }
     }
 
+    // The top bar icon styles hardcode light-on-dark colors; follow the actual
+    // top bar text color so they also fit a light top bar. (The menu itself
+    // uses a fixed dark palette, see .ci-menu in stylesheet.css.)
+    _syncPanelVariant () {
+        if (!this.get_stage())
+            return;
+        const fg = this.get_theme_node().get_foreground_color();
+        const light = 0.299 * fg.red + 0.587 * fg.green + 0.114 * fg.blue < 128;
+        if (light)
+            this.add_style_class_name('ci-light-panel');
+        else
+            this.remove_style_class_name('ci-light-panel');
+    }
+
     _blinkIcon () {
         if (!BLINK_ICON_ON_COPY || !this.icon) {
             return;
         }
 
         // Set inverted colors
-        this.set_style('background-color: rgba(255, 255, 255, 0.9);');
-        this.icon.set_style('color: rgba(0, 0, 0, 0.9);');
+        if (this.has_style_class_name('ci-light-panel')) {
+            this.set_style('background-color: rgba(0, 0, 0, 0.8);');
+            this.icon.set_style('color: rgba(255, 255, 255, 0.95);');
+        } else {
+            this.set_style('background-color: rgba(255, 255, 255, 0.9);');
+            this.icon.set_style('color: rgba(0, 0, 0, 0.9);');
+        }
 
         // Revert back to normal after delay
         this._blinkAnimationTimeout = setTimeout(() => {
@@ -244,7 +285,7 @@ const ClipboardIndicator = GObject.registerClass({
         });
         this.searchEntry = new St.Entry({
             name: 'searchEntry',
-            style_class: 'search-entry',
+            style_class: 'ci-search-entry',
             can_focus: true,
             hint_text: _('Type here to search...'),
             track_hover: true,
@@ -745,7 +786,7 @@ const ClipboardIndicator = GObject.registerClass({
 
         // Favorite button
         let iconfav = new St.Icon({
-            icon_name: 'view-pin-symbolic',
+            icon_name: entry.isFavorite() ? 'starred-symbolic' : 'non-starred-symbolic',
             style_class: 'system-status-icon'
         });
 
@@ -1553,6 +1594,7 @@ const ClipboardIndicator = GObject.registerClass({
     }
 
     _bindShortcut (name, cb) {
+        Main.wm.removeKeybinding(name);
         Main.wm.addKeybinding(
             name,
             this.extension.settings,
