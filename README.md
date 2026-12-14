@@ -30,6 +30,8 @@ This extension is also packaged by the community for many popular Linux distros
 
 - Use arrows to navigate
 - `<Enter>` to select an item
+- `1`…`9`, `0` to select one of the numbered history rows (the numbers follow scrolling)
+- `<Space>` to focus the search field; while searching, `<Alt>`+number selects a filtered row
 - `<Delete>` to delete an item
 - `v` to paste directly from menu
 - `p` to pin item

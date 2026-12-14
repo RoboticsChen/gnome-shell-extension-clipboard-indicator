@@ -29,6 +29,15 @@ const GTYPE_SUFFIX = GLib.compute_checksum_for_string(
 
 const INDICATOR_ICON = 'edit-paste-symbolic';
 
+// Quick select: 1..9, 0 activate the 1st..10th history row on screen
+const QUICK_SELECT_COUNT = 10;
+const QUICK_SELECT_KEYS = new Map();
+for (let i = 0; i < QUICK_SELECT_COUNT; i++) {
+    const digit = (i + 1) % 10;
+    QUICK_SELECT_KEYS.set(Clutter[`KEY_${digit}`], i);
+    QUICK_SELECT_KEYS.set(Clutter[`KEY_KP_${digit}`], i);
+}
+
 let DELAYED_SELECTION_TIMEOUT = 750;
 let MAX_REGISTRY_LENGTH       = 15;
 let MAX_ENTRY_LENGTH          = 50;
@@ -113,6 +122,10 @@ const ClipboardIndicator = GObject.registerClass({
 
     destroy () {
         this._destroyed = true;
+        if (this._quickSelectIdle) {
+            GLib.source_remove(this._quickSelectIdle);
+            this._quickSelectIdle = 0;
+        }
         this._disconnectSettings();
         this._unbindShortcuts();
         this._disconnectSelectionListener();
@@ -311,7 +324,8 @@ const ClipboardIndicator = GObject.registerClass({
                     global.stage.set_key_focus(item.actor);
                 } else if (SHOW_SEARCH_BAR && this.clipItemsRadioGroup.length > 0) {
                     this.searchEntry.set_text('');
-                    global.stage.set_key_focus(this.searchEntry);
+                    const item = this._historyRows()[0] ?? this._getCurrentlySelectedItem();
+                    if (item) global.stage.set_key_focus(item.actor);
                 } else if (this.clipItemsRadioGroup.length > 0) {
                     const currentItem = this._getCurrentlySelectedItem();
                     if (currentItem) global.stage.set_key_focus(currentItem.actor);
@@ -346,6 +360,21 @@ const ClipboardIndicator = GObject.registerClass({
         this.historyScrollView.add_child(this.historySection.actor);
 
         this.scrollViewMenuSection.actor.add_child(this.historyScrollView);
+
+        // Quick select: keep the row numbers in sync with the scroll position
+        const historyAdj = this._historyAdjustment();
+        historyAdj?.connect('notify::value', () => this._queueQuickSelectUpdate());
+        historyAdj?.connect('changed', () => this._queueQuickSelectUpdate());
+        this.historyScrollView.connect('scroll-event',
+            (_actor, event) => this._onHistoryScroll(event));
+        // Capture phase, so digits are seen before the search entry types them
+        this.menu.actor.connect('captured-event',
+            (_actor, event) => this._onQuickSelectKey(event));
+        this.menu.connect('open-state-changed', (_menu, open) => {
+            if (!open) return;
+            this._fitHistoryPage();
+            this._queueQuickSelectUpdate();
+        });
 
         // Add separator
         this.historySeparator = new PopupMenu.PopupSeparatorMenuItem();
@@ -560,6 +589,7 @@ const ClipboardIndicator = GObject.registerClass({
     items. It the entry is empty, the section is restored with all items
     set as visible. */
     _onSearchTextChanged () {
+        this._queueQuickSelectUpdate();
 
         // Text to be searched converted to lowercase if search is case insensitive
         let searchedText = this.searchEntry.get_text();
@@ -590,6 +620,144 @@ const ClipboardIndicator = GObject.registerClass({
                 mItem.actor.visible = isMatching;
             });
         }
+    }
+
+    _historyAdjustment () {
+        const view = this.historyScrollView;
+        return view.vadjustment ?? view.get_vscroll_bar?.()?.get_adjustment();
+    }
+
+    _historyRows () {
+        return this.historySection._getMenuItems().filter(item => item.actor.visible);
+    }
+
+    // Size the history view to exactly QUICK_SELECT_COUNT text rows
+    _fitHistoryPage () {
+        const rows = this._historyRows();
+        const row = rows.find(item => item.entry.isText()) ?? rows[0];
+        if (!row) return;
+
+        const [, rowHeight] = row.actor.get_preferred_height(-1);
+        if (rowHeight <= 0) return;
+        const spacing = this.historySection.actor.layout_manager?.spacing ?? 0;
+        const height = QUICK_SELECT_COUNT * rowHeight + (QUICK_SELECT_COUNT - 1) * spacing;
+        // CSS px are scaled by the theme context, preferred sizes are not
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        this.historyScrollView.set_style(`max-height: ${Math.ceil(height / scale)}px;`);
+    }
+
+    // Labels depend on the allocation, so update after the next layout
+    _queueQuickSelectUpdate () {
+        if (this._quickSelectIdle || this._destroyed) return;
+        this._quickSelectIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._quickSelectIdle = 0;
+            this._updateQuickSelectLabels();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Number the first QUICK_SELECT_COUNT history rows whose top is on screen
+    _updateQuickSelectLabels () {
+        if (this._destroyed || !this.historySection) return [];
+
+        const value = this._historyAdjustment()?.value ?? 0;
+        const rows = this._historyRows();
+        let first = rows.findIndex(item => item.actor.y >= value - 0.5);
+        if (first < 0) first = rows.length;
+        const numbered = rows.slice(first, first + QUICK_SELECT_COUNT);
+
+        for (const item of this._getAllIMenuItems()) {
+            const slot = numbered.indexOf(item);
+            item.quickSelectLabel?.set_text(slot < 0 ? '' : String((slot + 1) % 10));
+        }
+        return numbered;
+    }
+
+    // Mouse wheel: scroll one row per notch, aligned to row tops.
+    // Touchpads (smooth, non-wheel) keep the default scrolling.
+    _onHistoryScroll (event) {
+        // Wheels send smooth and (emulated) discrete events; use only one of them
+        if (event.get_flags() & Clutter.EventFlags.FLAG_POINTER_EMULATED)
+            return Clutter.EVENT_PROPAGATE;
+
+        let steps = 0;
+        switch (event.get_scroll_direction()) {
+        case Clutter.ScrollDirection.UP:
+            steps = -1;
+            break;
+        case Clutter.ScrollDirection.DOWN:
+            steps = 1;
+            break;
+        case Clutter.ScrollDirection.SMOOTH: {
+            if (event.get_scroll_source() !== Clutter.ScrollSource.WHEEL)
+                return Clutter.EVENT_PROPAGATE;
+            // A delta of 1 is one notch; high resolution wheels send fractions
+            this._wheelRemainder = (this._wheelRemainder ?? 0) + event.get_scroll_delta()[1];
+            steps = Math.trunc(this._wheelRemainder);
+            this._wheelRemainder -= steps;
+            break;
+        }
+        default:
+            return Clutter.EVENT_PROPAGATE;
+        }
+
+        const adj = this._historyAdjustment();
+        const rows = this._historyRows();
+        if (!adj || rows.length === 0) return Clutter.EVENT_PROPAGATE;
+        if (steps === 0) return Clutter.EVENT_STOP;
+
+        const tops = rows.map(item => item.actor.y);
+        let target = adj.value;
+        for (; steps > 0; steps--)
+            target = tops.find(y => y > target + 0.5) ?? adj.upper;
+        for (; steps < 0; steps++)
+            target = tops.findLast(y => y < target - 0.5) ?? adj.lower;
+
+        adj.remove_transition('value');
+        adj.value = Math.max(adj.lower, Math.min(target, adj.upper - adj.page_size));
+        return Clutter.EVENT_STOP;
+    }
+
+    _onQuickSelectKey (event) {
+        if (event.type() !== Clutter.EventType.KEY_PRESS)
+            return Clutter.EVENT_PROPAGATE;
+
+        const symbol = event.get_key_symbol();
+        const state = event.get_state();
+        const modifiers = Clutter.ModifierType.CONTROL_MASK |
+            Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD1_MASK;
+        const focus = global.stage.get_key_focus();
+        const inSearch = !!(this.searchEntry && focus &&
+            (focus === this.searchEntry || this.searchEntry.contains(focus)));
+
+        // Space activates the search entry (it is not focused on open)
+        if (symbol === Clutter.KEY_space && !(state & modifiers) && !inSearch &&
+            SHOW_SEARCH_BAR && this.searchEntry?.visible && !PRIVATEMODE) {
+            global.stage.set_key_focus(this.searchEntry);
+            return Clutter.EVENT_STOP;
+        }
+
+        const slot = QUICK_SELECT_KEYS.get(symbol);
+        if (slot === undefined || PRIVATEMODE)
+            return Clutter.EVENT_PROPAGATE;
+
+        if (state & (Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.SUPER_MASK))
+            return Clutter.EVENT_PROPAGATE;
+
+        // In the search entry digits are search text; Alt+digit still selects
+        if (inSearch && !(state & Clutter.ModifierType.MOD1_MASK))
+            return Clutter.EVENT_PROPAGATE;
+
+        const item = this._updateQuickSelectLabels()[slot];
+        if (item) {
+            if (PASTE_ON_SELECT) {
+                this._onMenuItemSelectedAndMenuClose(item, false);
+                this.#pasteItem(item);
+            } else {
+                this._onMenuItemSelectedAndMenuClose(item, true);
+            }
+        }
+        return Clutter.EVENT_STOP;
     }
 
     _truncate (string, length) {
@@ -661,6 +829,14 @@ const ClipboardIndicator = GObject.registerClass({
         menuItem.entry = entry;
         menuItem.clipContents = entry.getStringValue();
         menuItem.radioGroup = this.clipItemsRadioGroup;
+
+        // Quick select number, filled in by _updateQuickSelectLabels
+        menuItem.quickSelectLabel = new St.Label({
+            text: '',
+            style_class: 'ci-quick-select-label',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        menuItem.actor.insert_child_at_index(menuItem.quickSelectLabel, 0);
 
         // CLICK fix for Paste on Select: clicking behaves like Enter
         menuItem.connect('activate', () => {
@@ -869,6 +1045,7 @@ const ClipboardIndicator = GObject.registerClass({
 
         const section = entry.isFavorite() ? this.favoritesSection : this.historySection;
         section.addMenuItem(menuItem, asOldest ? undefined : 0);
+        this._queueQuickSelectUpdate();
 
         if (autoSelect === true) {
             this._selectMenuItem(menuItem, autoSetClip);

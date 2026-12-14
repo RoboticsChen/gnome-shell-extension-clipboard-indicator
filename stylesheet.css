@@ -242,3 +242,17 @@
 .ci-light-panel .clipboard-indicator-img-preview {
     border-color: rgba(0, 0, 0, 0.3);
 }
+
+/* Quick select numbers (1..9, 0) in front of the history rows */
+.ci-menu .ci-quick-select-label {
+    min-width: 1.2em;
+    margin-right: .3em;
+    font-family: monospace;
+    font-weight: bold;
+    color: #6e7376;
+}
+
+.ci-menu .popup-menu-item:hover .ci-quick-select-label,
+.ci-menu .popup-menu-item:focus .ci-quick-select-label {
+    color: #c7cbd7;
+}
