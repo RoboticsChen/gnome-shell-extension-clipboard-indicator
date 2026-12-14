@@ -126,6 +126,10 @@ const ClipboardIndicator = GObject.registerClass({
             GLib.source_remove(this._quickSelectIdle);
             this._quickSelectIdle = 0;
         }
+        if (this._snapTimeout) {
+            clearTimeout(this._snapTimeout);
+            this._snapTimeout = 0;
+        }
         this._disconnectSettings();
         this._unbindShortcuts();
         this._disconnectSelectionListener();
@@ -363,7 +367,10 @@ const ClipboardIndicator = GObject.registerClass({
 
         // Quick select: keep the row numbers in sync with the scroll position
         const historyAdj = this._historyAdjustment();
-        historyAdj?.connect('notify::value', () => this._queueQuickSelectUpdate());
+        historyAdj?.connect('notify::value', () => {
+            this._queueQuickSelectUpdate();
+            this._queueSnapToRow();
+        });
         historyAdj?.connect('changed', () => this._queueQuickSelectUpdate());
         this.historyScrollView.connect('scroll-event',
             (_actor, event) => this._onHistoryScroll(event));
@@ -631,19 +638,54 @@ const ClipboardIndicator = GObject.registerClass({
         return this.historySection._getMenuItems().filter(item => item.actor.visible);
     }
 
-    // Size the history view to exactly QUICK_SELECT_COUNT text rows
+    // Give all history rows the same height (the tallest natural one: image
+    // previews and some fonts make rows taller), so they form a grid, and size
+    // the history view to exactly QUICK_SELECT_COUNT rows
     _fitHistoryPage () {
-        const rows = this._historyRows();
-        const row = rows.find(item => item.entry.isText()) ?? rows[0];
-        if (!row) return;
-
-        const [, rowHeight] = row.actor.get_preferred_height(-1);
+        const items = this.historySection._getMenuItems();
+        let rowHeight = 0;
+        for (const item of items) {
+            item.actor.set_height(-1);
+            if (!item.actor.visible) continue;
+            const [, natural] = item.actor.get_preferred_height(-1);
+            rowHeight = Math.max(rowHeight, Math.ceil(natural));
+        }
         if (rowHeight <= 0) return;
+        for (const item of items)
+            item.actor.set_height(rowHeight);
+
         const spacing = this.historySection.actor.layout_manager?.spacing ?? 0;
+        this._rowHeight = rowHeight;
+        this._rowPitch = rowHeight + spacing;
         const height = QUICK_SELECT_COUNT * rowHeight + (QUICK_SELECT_COUNT - 1) * spacing;
         // CSS px are scaled by the theme context, preferred sizes are not
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         this.historyScrollView.set_style(`max-height: ${Math.ceil(height / scale)}px;`);
+    }
+
+    // After any kind of scrolling (touchpad, scroll bar, keyboard) settles,
+    // align the view to the row grid so it shows whole rows
+    _queueSnapToRow () {
+        if (this._destroyed) return;
+        if (this._snapTimeout) clearTimeout(this._snapTimeout);
+        this._snapTimeout = setTimeout(() => {
+            this._snapTimeout = 0;
+            this._snapToRow();
+        }, 150);
+    }
+
+    _snapToRow () {
+        const adj = this._historyAdjustment();
+        const pitch = this._rowPitch;
+        if (!adj || !pitch || !this.menu.isOpen) return;
+
+        const max = Math.max(adj.lower, adj.upper - adj.page_size);
+        const target = Math.min(max, Math.max(adj.lower, Math.round(adj.value / pitch) * pitch));
+        if (Math.abs(target - adj.value) < 0.5) return;
+        adj.ease(target, {
+            duration: 100,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
     }
 
     // Labels depend on the allocation, so update after the next layout
@@ -1045,6 +1087,8 @@ const ClipboardIndicator = GObject.registerClass({
 
         const section = entry.isFavorite() ? this.favoritesSection : this.historySection;
         section.addMenuItem(menuItem, asOldest ? undefined : 0);
+        if (this._rowHeight && !entry.isFavorite())
+            menuItem.actor.set_height(this._rowHeight);
         this._queueQuickSelectUpdate();
 
         if (autoSelect === true) {
