@@ -41,6 +41,13 @@
         <range min="1" max="10000"/>
     </key>
 
+    <key type="i" name="menu-theme">
+        <default>2</default>
+        <summary>Menu theme</summary>
+        <description>Color scheme of the clipboard menu: 0 follow system, 1 light, 2 dark</description>
+        <range min="0" max="2"/>
+    </key>
+
     <key type="i" name="display-mode">
         <default>0</default>
         <summary>What to display in top bar</summary>

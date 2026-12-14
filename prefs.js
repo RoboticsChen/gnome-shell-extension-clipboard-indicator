@@ -165,6 +165,12 @@ class Settings {
             })
         });
 
+        this.field_menu_theme = new Adw.ComboRow({
+            title: _("Menu theme"),
+            subtitle: _("Color scheme of the clipboard menu"),
+            model: Gtk.StringList.new([_("Follow system"), _("Light"), _("Dark")]),
+        });
+
         this.field_display_mode = new Adw.ComboRow({
             title: _("What to show in top bar"),
             model: this.#createDisplayModeOptions()
@@ -384,6 +390,7 @@ class Settings {
         importRow.add_suffix(importButton);
         this.archive.add(importRow);
 
+        this.ui.add(this.field_menu_theme);
         this.ui.add(this.field_preview_size);
         this.ui.add(this.field_confirm_clear_toggle);
         this.ui.add(this.field_confirm_pinned_delete_toggle);
@@ -443,6 +450,7 @@ class Settings {
         this.schema.bind(PrefsFields.MOVE_ITEM_FIRST, this.field_move_item_first, 'active', Gio.SettingsBindFlags.DEFAULT);
         this.schema.bind(PrefsFields.KEEP_SELECTED_ON_CLEAR, this.field_keep_selected_on_clear, 'active', Gio.SettingsBindFlags.DEFAULT);
         this.schema.bind(PrefsFields.TOPBAR_DISPLAY_MODE_ID, this.field_display_mode, 'selected', Gio.SettingsBindFlags.DEFAULT);
+        this.schema.bind(PrefsFields.MENU_THEME, this.field_menu_theme, 'selected', Gio.SettingsBindFlags.DEFAULT);
         this.schema.bind(PrefsFields.DISABLE_DOWN_ARROW, this.field_disable_down_arrow, 'active', Gio.SettingsBindFlags.DEFAULT);
         this.schema.bind(PrefsFields.BLINK_ICON_ON_COPY, this.field_blink_icon_on_copy, 'active', Gio.SettingsBindFlags.DEFAULT);
         this.schema.bind(PrefsFields.TOPBAR_PREVIEW_SIZE, this.field_topbar_preview_size, 'value', Gio.SettingsBindFlags.DEFAULT);

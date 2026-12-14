@@ -1,5 +1,6 @@
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
@@ -52,6 +53,7 @@ let NOTIFY_ON_CLEAR           = true;
 let CONFIRM_ON_CLEAR          = true;
 let CONFIRM_ON_PINNED_DELETE  = false;
 let MAX_TOPBAR_LENGTH         = 15;
+let MENU_THEME                = 2; // 0 - follow system, 1 - light, 2 - dark
 let TOPBAR_DISPLAY_MODE       = 1; //0 - only icon, 1 - only clipboard content, 2 - both, 3 - neither
 let CLEAR_ON_BOOT             = false;
 let PASTE_ON_SELECT           = false;
@@ -122,6 +124,10 @@ const ClipboardIndicator = GObject.registerClass({
 
     destroy () {
         this._destroyed = true;
+        if (this._colorSchemeId) {
+            this._interfaceSettings.disconnect(this._colorSchemeId);
+            this._colorSchemeId = 0;
+        }
         if (this._quickSelectIdle) {
             GLib.source_remove(this._quickSelectIdle);
             this._quickSelectIdle = 0;
@@ -379,6 +385,7 @@ const ClipboardIndicator = GObject.registerClass({
             (_actor, event) => this._onQuickSelectKey(event));
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (!open) return;
+            this._applyMenuTheme();
             this._fitHistoryPage();
             this._queueQuickSelectUpdate();
         });
@@ -1762,6 +1769,30 @@ const ClipboardIndicator = GObject.registerClass({
         SHOW_PIN_BUTTON             = settings.get_boolean(PrefsFields.SHOW_PIN_BUTTON);
         SHOW_EDIT_BUTTON            = settings.get_boolean(PrefsFields.SHOW_EDIT_BUTTON);
         SHOW_PREVIEW_BUTTON         = settings.get_boolean(PrefsFields.SHOW_PREVIEW_BUTTON);
+        MENU_THEME                  = settings.get_int(PrefsFields.MENU_THEME);
+        this._applyMenuTheme();
+    }
+
+    // The menu uses its own palette (see .ci-menu in stylesheet.css): dark by
+    // default, .ci-menu-light switches it to the light one
+    _applyMenuTheme () {
+        const actor = this.menu?.actor;
+        if (!actor || this._destroyed) return;
+
+        let dark = MENU_THEME !== 1;
+        if (MENU_THEME === 0) {
+            this._interfaceSettings ??= new Gio.Settings({
+                schema_id: 'org.gnome.desktop.interface',
+            });
+            this._colorSchemeId ||= this._interfaceSettings.connect(
+                'changed::color-scheme', () => this._applyMenuTheme());
+            dark = this._interfaceSettings.get_string('color-scheme') === 'prefer-dark';
+        }
+
+        if (dark)
+            actor.remove_style_class_name('ci-menu-light');
+        else
+            actor.add_style_class_name('ci-menu-light');
     }
 
     async _onSettingsChange (_settings, key) {

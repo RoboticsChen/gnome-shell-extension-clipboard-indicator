@@ -256,3 +256,121 @@
 .ci-menu .popup-menu-item:focus .ci-quick-select-label {
     color: #c7cbd7;
 }
+
+/* Light menu theme (.ci-menu-light is set on the menu actor) */
+.popup-menu.ci-menu.ci-menu-light {
+    color: #18181b;
+}
+
+.ci-menu.ci-menu-light .popup-menu-content {
+    background-color: #ffffff;
+    border: 1px solid #e4e4e7;
+    box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.15);
+    color: #18181b;
+}
+
+.ci-menu.ci-menu-light .popup-menu-item {
+    color: #18181b;
+}
+
+.ci-menu.ci-menu-light .popup-menu-item:hover,
+.ci-menu.ci-menu-light .popup-menu-item:focus,
+.ci-menu.ci-menu-light .popup-menu-item:selected {
+    color: #18181b;
+    background-color: #f0f0f2 !important;
+}
+
+.ci-menu.ci-menu-light .popup-menu-item:active,
+.ci-menu.ci-menu-light .popup-menu-item:checked {
+    color: #18181b;
+    background-color: #e4e4e7 !important;
+}
+
+.ci-menu.ci-menu-light .popup-menu-item:insensitive {
+    color: #a1a1aa;
+    background-color: transparent !important;
+}
+
+.ci-menu.ci-menu-light .popup-separator-menu-item .popup-separator-menu-item-separator {
+    background-color: #e4e4e7;
+}
+
+.ci-menu.ci-menu-light .popup-menu-ornament {
+    color: #52525b;
+}
+
+.ci-menu.ci-menu-light .ci-search-entry {
+    border: 1px solid #e4e4e7;
+    background-color: #f4f4f5;
+    color: #18181b;
+    caret-color: #18181b;
+    selection-background-color: #a1a1aa;
+    selected-color: #ffffff;
+}
+
+.ci-menu.ci-menu-light .ci-search-entry:hover {
+    background-color: #ececef;
+    color: #18181b;
+}
+
+.ci-menu.ci-menu-light .ci-search-entry:focus {
+    background-color: #f4f4f5;
+    border-color: #a1a1aa;
+    color: #18181b;
+}
+
+.ci-menu.ci-menu-light .ci-search-entry StLabel.hint-text,
+.ci-menu.ci-menu-light .ci-search-entry StIcon {
+    color: #71717a;
+}
+
+.ci-menu.ci-menu-light .ci-action-btn {
+    color: #71717a;
+}
+
+.ci-menu.ci-menu-light .ci-action-btn:hover {
+    color: #18181b;
+    background-color: #e4e4e7;
+}
+
+.ci-menu.ci-menu-light .ci-main-menu-section StButton.ci-pin-btn {
+    color: #a1a1aa;
+}
+
+.ci-menu.ci-menu-light .ci-main-menu-section StButton.ci-pin-btn:hover {
+    color: #18181b;
+}
+
+.ci-menu.ci-menu-light .clipboard-menu-icon {
+    color: #71717a;
+}
+
+.ci-menu.ci-menu-light .clipboard-menu-img-preview {
+    border-color: #e4e4e7;
+}
+
+.ci-menu.ci-menu-light .ci-tag-label {
+    color: #3f3f46;
+    background-color: #e4e4e7;
+}
+
+.ci-menu.ci-menu-light .clipboard-indicator-empty-state {
+    color: #a1a1aa;
+}
+
+.ci-menu.ci-menu-light StScrollBar > .vhandle {
+    background-color: #d4d4d8;
+}
+
+.ci-menu.ci-menu-light StScrollBar > .vhandle:hover {
+    background-color: #a1a1aa;
+}
+
+.ci-menu.ci-menu-light .ci-quick-select-label {
+    color: #a1a1aa;
+}
+
+.ci-menu.ci-menu-light .popup-menu-item:hover .ci-quick-select-label,
+.ci-menu.ci-menu-light .popup-menu-item:focus .ci-quick-select-label {
+    color: #52525b;
+}
