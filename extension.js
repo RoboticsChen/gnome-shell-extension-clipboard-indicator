@@ -712,7 +712,22 @@ const ClipboardIndicator = GObject.registerClass({
             const slot = numbered.indexOf(item);
             item.quickSelectLabel?.set_text(slot < 0 ? '' : String((slot + 1) % 10));
         }
+        this._fitHistoryWidth(numbered);
         return numbered;
+    }
+
+    // The menu width follows the previews on the current page, instead of the
+    // widest of all history rows (long CJK previews are much wider)
+    _fitHistoryWidth (rows) {
+        const view = this.historyScrollView;
+        if (rows.length === 0) {
+            view.set_width(-1);
+            return;
+        }
+        const width = Math.ceil(Math.max(
+            ...rows.map(item => item.actor.get_preferred_width(-1)[1])));
+        if (width !== view.width)
+            view.set_width(width);
     }
 
     // Mouse wheel: scroll one row per notch, aligned to row tops.
