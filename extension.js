@@ -816,7 +816,7 @@ const ClipboardIndicator = GObject.registerClass({
         if (item) {
             if (PASTE_ON_SELECT) {
                 this._onMenuItemSelectedAndMenuClose(item, false);
-                this.#pasteItem(item);
+                this.#pasteItem(item, false);
             } else {
                 this._onMenuItemSelectedAndMenuClose(item, true);
             }
@@ -906,7 +906,7 @@ const ClipboardIndicator = GObject.registerClass({
         menuItem.connect('activate', () => {
             if (PASTE_ON_SELECT) {
                 this._onMenuItemSelectedAndMenuClose(menuItem, false);
-                this.#pasteItem(menuItem);
+                this.#pasteItem(menuItem, false);
             } else {
                 this._onMenuItemSelectedAndMenuClose(menuItem, true);
             }
@@ -961,7 +961,7 @@ const ClipboardIndicator = GObject.registerClass({
                 case Clutter.KEY_Return:
                     if (PASTE_ON_SELECT) {
                         this._onMenuItemSelectedAndMenuClose(menuItem, false);
-                        this.#pasteItem(menuItem);
+                        this.#pasteItem(menuItem, false);
                     } else {
                         this._onMenuItemSelectedAndMenuClose(menuItem, true);
                     }
@@ -2011,32 +2011,39 @@ const ClipboardIndicator = GObject.registerClass({
 
 
 
-    #pasteItem (menuItem) {
+    #pasteItem (menuItem, restorePrevious = true) {
         this.menu.close();
-        const currentlySelected = this._getCurrentlySelectedItem();
-        this.preventIndicatorUpdate = true;
-        this.#updateClipboard(menuItem.entry);
-        this._pastingKeypressTimeout = setTimeout(() => {
-            if (this.keyboard.purpose === Clutter.InputContentPurpose.TERMINAL) {
-                this.keyboard.press(Clutter.KEY_Control_L);
-                this.keyboard.press(Clutter.KEY_Shift_L);
-                this.keyboard.press(Clutter.KEY_Insert);
-                this.keyboard.release(Clutter.KEY_Insert);
-                this.keyboard.release(Clutter.KEY_Shift_L);
-                this.keyboard.release(Clutter.KEY_Control_L);
-            }
-            else {
-                this.keyboard.press(Clutter.KEY_Shift_L);
-                this.keyboard.press(Clutter.KEY_Insert);
-                this.keyboard.release(Clutter.KEY_Insert);
-                this.keyboard.release(Clutter.KEY_Shift_L);
-            }
+        this._clearDelayedSelectionTimeout();
+        if (this._pastingKeypressTimeout) clearTimeout(this._pastingKeypressTimeout);
+        if (this._pastingResetTimeout) clearTimeout(this._pastingResetTimeout);
 
-            this._pastingResetTimeout = setTimeout(() => {
-                this.preventIndicatorUpdate = false;
-                if (currentlySelected && currentlySelected.entry)
-                    this.#updateClipboard(currentlySelected.entry);
-            }, 50);
+        const previous = restorePrevious ? this._getCurrentlySelectedItem()?.entry : null;
+        const entry = menuItem.entry;
+        this.preventIndicatorUpdate = Boolean(previous);
+        this.#updateClipboard(entry);
+        this._pastingKeypressTimeout = setTimeout(() => {
+            this._pastingKeypressTimeout = null;
+            // Shift+Insert can read PRIMARY instead of the clipboard we just set.
+            // Ptyxis can have focus without the input method reporting TERMINAL.
+            const window = global.display.focus_window;
+            const terminal = this.keyboard.purpose === Clutter.InputContentPurpose.TERMINAL ||
+                window?.get_gtk_application_id() === 'org.gnome.Ptyxis' ||
+                ['org.gnome.Ptyxis', 'ptyxis'].includes(window?.get_wm_class());
+            this.keyboard.press(Clutter.KEY_Control_L);
+            if (terminal) this.keyboard.press(Clutter.KEY_Shift_L);
+            this.keyboard.press(Clutter.KEY_v);
+            this.keyboard.release(Clutter.KEY_v);
+            if (terminal) this.keyboard.release(Clutter.KEY_Shift_L);
+            this.keyboard.release(Clutter.KEY_Control_L);
+
+            if (previous) {
+                this._pastingResetTimeout = setTimeout(() => {
+                    this._pastingResetTimeout = null;
+                    this.preventIndicatorUpdate = false;
+                    if (this._getCurrentlySelectedItem()?.entry === entry)
+                        this.#updateClipboard(previous);
+                }, 50);
+            }
         }, 50);
     }
 
